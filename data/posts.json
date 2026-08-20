@@ -1,0 +1,16 @@
+[
+  {
+    "id": "hello-world-1",
+    "title": "Hello, world",
+    "date": "2026-08-19",
+    "excerpt": "This is the first post on this blog, published to try things out.",
+    "content": "This is the first post on this blog.\n\nYou can write **Markdown** here — headings, `code`, [links](https://example.com), and even:\n\n```js\nconsole.log('code blocks too');\n```\n\n> Quotes look like this.\n\nDelete this post and use the **+** button in the corner to write your own once you're signed in as admin."
+  },
+  {
+    "id": "second-post-2",
+    "title": "A second post, for the archive",
+    "date": "2026-07-02",
+    "excerpt": "A short second post, mostly so the archive sidebar has more than one month to show.",
+    "content": "A short second post, mostly so the archive sidebar in the corner has more than one month to show off its grouping."
+  }
+]

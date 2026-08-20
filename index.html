@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Blog</title>
+<meta name="description" content="A simple personal blog.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a class="site-title" href="#/">My Blog<span class="cursor">.</span></a>
+      <p class="site-tagline">Notes, thoughts, and things I'm learning.</p>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <main id="main" class="content" aria-live="polite">
+      <!-- posts or single post rendered here by app.js -->
+    </main>
+
+    <aside class="sidebar">
+      <section class="widget">
+        <h2 class="widget-title">Archive</h2>
+        <ul id="archive-list" class="archive-list"></ul>
+      </section>
+
+      <section class="widget">
+        <h2 class="widget-title">Recent posts</h2>
+        <ul id="recent-list" class="recent-list"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <span>&copy; <span id="year"></span> My Blog</span>
+      <a href="#" id="admin-toggle" class="admin-link">Admin</a>
+    </div>
+  </footer>
+
+  <!-- Floating "add post" button — only shown once admin credentials are set -->
+  <button id="new-post-btn" class="fab" title="New post" aria-label="New post" hidden>+</button>
+
+  <!-- New / edit post modal -->
+  <div id="post-modal" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="post-modal-title">
+      <div class="modal-header">
+        <h2 id="post-modal-title">New post</h2>
+        <button class="modal-close" id="post-modal-close" aria-label="Close">&times;</button>
+      </div>
+      <form id="post-form" class="post-form">
+        <label for="post-title">Title</label>
+        <input id="post-title" name="title" type="text" required placeholder="Post title">
+
+        <label for="post-date">Date</label>
+        <input id="post-date" name="date" type="date" required>
+
+        <div class="editor-tabs">
+          <button type="button" class="tab-btn active" data-tab="write">Write</button>
+          <button type="button" class="tab-btn" data-tab="preview">Preview</button>
+        </div>
+        <textarea id="post-content" name="content" rows="14" required
+          placeholder="Write your post in Markdown..."></textarea>
+        <div id="post-preview" class="post-preview markdown-body" hidden></div>
+
+        <p class="hint">Markdown supported. The first ~220 characters become the list excerpt.</p>
+
+        <div class="form-actions">
+          <span id="publish-status" class="publish-status"></span>
+          <button type="submit" class="btn-primary" id="publish-btn">Publish</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Admin settings modal (repo + token) -->
+  <div id="settings-modal" class="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-header">
+        <h2 id="settings-modal-title">Admin sign-in</h2>
+        <button class="modal-close" id="settings-modal-close" aria-label="Close">&times;</button>
+      </div>
+      <form id="settings-form" class="post-form">
+        <label for="gh-owner">GitHub username</label>
+        <input id="gh-owner" type="text" required placeholder="e.g. octocat">
+
+        <label for="gh-repo">Repository name</label>
+        <input id="gh-repo" type="text" required placeholder="e.g. my-blog">
+
+        <label for="gh-branch">Branch</label>
+        <input id="gh-branch" type="text" value="main">
+
+        <label for="gh-token">Personal access token</label>
+        <input id="gh-token" type="password" required placeholder="fine-grained token, Contents: Read & write">
+
+        <p class="hint">
+          Stored only in this browser's local storage. Use a
+          <strong>fine-grained</strong> token scoped to this one repo with
+          <strong>Contents: Read and write</strong> permission — see the README.
+        </p>
+
+        <div class="form-actions">
+          <button type="button" class="btn-secondary" id="logout-btn">Log out</button>
+          <button type="submit" class="btn-primary">Save &amp; sign in</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
