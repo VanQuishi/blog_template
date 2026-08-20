@@ -244,6 +244,9 @@ a:hover { text-decoration: underline; }
   overflow-y: auto;
   z-index: 100;
 }
+.modal-overlay[hidden] {
+  display: none;
+}
 .modal {
   background: var(--paper-raised);
   border-radius: var(--radius);
