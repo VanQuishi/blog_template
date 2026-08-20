@@ -164,7 +164,10 @@ function renderListView(filter) {
       (p) => `
       <article class="post-card">
         <h2 class="post-title"><a href="#/post/${p.id}">${escapeHtml(p.title)}</a></h2>
-        <div class="post-meta"><span class="dot"></span>${formatDate(p.date)}</div>
+        <div class="post-meta">
+          <span class="dot"></span>${formatDate(p.date)}
+          ${isAdmin() ? adminActionsHtml(p.id) : ""}
+        </div>
         <p class="post-excerpt">${escapeHtml(p.excerpt || toExcerpt(p.content || ""))}</p>
         <a class="read-more" href="#/post/${p.id}">Read more &rarr;</a>
       </article>`
@@ -182,10 +185,31 @@ function renderPostView(id) {
     <article class="post-full">
       <a class="back-link" href="#/">&larr; All posts</a>
       <h1 class="post-title">${escapeHtml(post.title)}</h1>
-      <div class="post-meta"><span class="dot"></span>${formatDate(post.date)}</div>
+      <div class="post-meta">
+        <span class="dot"></span>${formatDate(post.date)}
+        ${isAdmin() ? adminActionsHtml(post.id) : ""}
+      </div>
       <div class="post-body">${renderMarkdown(post.content || "")}</div>
     </article>`;
 }
+
+function adminActionsHtml(id) {
+  return `<span class="admin-actions">
+      <button type="button" class="link-btn" data-action="edit" data-id="${id}">Edit</button>
+      <button type="button" class="link-btn danger" data-action="delete" data-id="${id}">Delete</button>
+    </span>`;
+}
+
+// Delegated: post cards/detail are re-rendered often, so one listener
+// on the container handles Edit/Delete clicks for whatever is on screen.
+mainEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action]");
+  if (!btn) return;
+  const post = posts.find((p) => p.id === btn.dataset.id);
+  if (!post) return;
+  if (btn.dataset.action === "edit") openPostModal(post);
+  else if (btn.dataset.action === "delete") handleDelete(post);
+});
 
 function route() {
   const hash = location.hash || "#/";
@@ -206,7 +230,7 @@ function getConfig() {
   return {
     owner: localStorage.getItem(LS.owner) || "",
     repo: localStorage.getItem(LS.repo) || "",
-    branch: localStorage.getItem(LS.branch) || "main",
+    branch: localStorage.getItem(LS.branch) || "master",
     token: localStorage.getItem(LS.token) || "",
   };
 }
@@ -280,14 +304,29 @@ const contentField = document.getElementById("post-content");
 const previewEl = document.getElementById("post-preview");
 const statusEl = document.getElementById("publish-status");
 const publishBtn = document.getElementById("publish-btn");
+const postModalTitle = document.getElementById("post-modal-title");
 
-function openPostModal() {
+let editingId = null; // null = creating a new post; otherwise the id being edited
+
+function openPostModal(existingPost) {
   if (!isAdmin()) {
     openSettingsModal();
     return;
   }
   postForm.reset();
-  document.getElementById("post-date").value = new Date().toISOString().slice(0, 10);
+  if (existingPost) {
+    editingId = existingPost.id;
+    postModalTitle.textContent = "Edit post";
+    publishBtn.textContent = "Save changes";
+    document.getElementById("post-title").value = existingPost.title;
+    document.getElementById("post-date").value = existingPost.date;
+    contentField.value = existingPost.content || "";
+  } else {
+    editingId = null;
+    postModalTitle.textContent = "New post";
+    publishBtn.textContent = "Publish";
+    document.getElementById("post-date").value = new Date().toISOString().slice(0, 10);
+  }
   statusEl.textContent = "";
   statusEl.className = "publish-status";
   setTab("write");
@@ -296,7 +335,7 @@ function openPostModal() {
 function closePostModal() {
   postModal.hidden = true;
 }
-fabBtn.addEventListener("click", openPostModal);
+fabBtn.addEventListener("click", () => openPostModal());
 document.getElementById("post-modal-close").addEventListener("click", closePostModal);
 postModal.addEventListener("click", (e) => {
   if (e.target === postModal) closePostModal();
@@ -324,70 +363,106 @@ postForm.addEventListener("submit", async (e) => {
   const content = contentField.value;
   if (!title || !date || !content.trim()) return;
 
-  const newPost = {
-    id: slugify(title),
+  const postData = {
+    id: editingId || slugify(title),
     title,
     date,
     excerpt: toExcerpt(content),
     content,
   };
+  const mode = editingId ? "edit" : "create";
 
   publishBtn.disabled = true;
   statusEl.className = "publish-status";
-  statusEl.textContent = "Publishing to GitHub\u2026";
+  statusEl.textContent = mode === "edit" ? "Saving changes\u2026" : "Publishing to GitHub\u2026";
 
   try {
-    await publishPost(newPost);
+    await publishPost(postData, mode);
     statusEl.className = "publish-status success";
-    statusEl.textContent = "Published! Your site will update in a minute as GitHub Pages rebuilds.";
-    posts.unshift(newPost);
+    statusEl.textContent =
+      mode === "edit"
+        ? "Saved! Your site will update in a minute as GitHub Pages rebuilds."
+        : "Published! Your site will update in a minute as GitHub Pages rebuilds.";
+    if (mode === "edit") {
+      const idx = posts.findIndex((p) => p.id === postData.id);
+      if (idx > -1) posts[idx] = postData;
+    } else {
+      posts.unshift(postData);
+    }
     posts.sort((a, b) => (a.date < b.date ? 1 : -1));
     renderSidebar();
     route();
     setTimeout(closePostModal, 1400);
   } catch (err) {
     statusEl.className = "publish-status error";
-    statusEl.textContent = "Failed to publish: " + err.message;
+    statusEl.textContent = `Failed to ${mode === "edit" ? "save" : "publish"}: ${err.message}`;
   } finally {
     publishBtn.disabled = false;
   }
 });
 
+async function handleDelete(post) {
+  if (!isAdmin()) {
+    openSettingsModal();
+    return;
+  }
+  if (!confirm(`Delete "${post.title}"? This can't be undone from the site.`)) return;
+  try {
+    await deleteRemotePost(post);
+    posts = posts.filter((p) => p.id !== post.id);
+    renderSidebar();
+    if (location.hash === `#/post/${post.id}`) {
+      location.hash = "#/";
+    } else {
+      route();
+    }
+  } catch (err) {
+    alert("Failed to delete: " + err.message);
+  }
+}
+
 /* ---------------- GitHub Contents API ---------------- */
 
-async function publishPost(newPost) {
+function ghRequestConfig() {
   const { owner, repo, branch, token } = getConfig();
   if (!owner || !repo || !token) throw new Error("Admin sign-in is incomplete.");
-
   const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${POSTS_PATH}`;
   const headers = {
     Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
+  return { branch, apiUrl, headers };
+}
 
-  // 1. Fetch current file (need its sha to update it; 404 means it doesn't exist yet)
-  let currentPosts = [];
-  let sha;
+// Fetch the current posts.json (with its sha, needed to update it).
+// A missing file (404) is treated as "starts empty", not an error.
+async function fetchPostsFile() {
+  const { branch, apiUrl, headers } = ghRequestConfig();
   const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, { headers });
   if (getRes.status === 200) {
     const data = await getRes.json();
-    sha = data.sha;
+    let currentPosts = [];
     try {
       currentPosts = JSON.parse(b64DecodeUnicode(data.content));
     } catch {
       currentPosts = [];
     }
-  } else if (getRes.status !== 404) {
-    const body = await getRes.json().catch(() => ({}));
-    throw new Error(body.message || `GET failed (${getRes.status})`);
+    return { currentPosts, sha: data.sha };
   }
+  if (getRes.status === 404) return { currentPosts: [], sha: undefined };
+  const body = await getRes.json().catch(() => ({}));
+  throw new Error(
+    `${body.message || "request failed"} (GET ${getRes.status}) — check the GitHub ` +
+      `username and repository name in Admin sign-in.`
+  );
+}
 
-  // 2. Build the updated file and PUT it back
-  const updated = [newPost, ...currentPosts];
+async function putPostsFile(updatedPosts, sha, commitMessage) {
+  const { branch, apiUrl, headers } = ghRequestConfig();
   const body = {
-    message: `Add post: ${newPost.title}`,
-    content: b64EncodeUnicode(JSON.stringify(updated, null, 2)),
+    message: commitMessage,
+    content: b64EncodeUnicode(JSON.stringify(updatedPosts, null, 2)),
     branch,
   };
   if (sha) body.sha = sha;
@@ -399,8 +474,38 @@ async function publishPost(newPost) {
   });
   if (!putRes.ok) {
     const errBody = await putRes.json().catch(() => ({}));
-    throw new Error(errBody.message || `PUT failed (${putRes.status})`);
+    let hint = "";
+    if (putRes.status === 404) {
+      hint =
+        " — double-check the username/repo/branch in Admin sign-in, and that your " +
+        "token's Repository access includes this repo with Contents: Read and write.";
+    } else if (putRes.status === 401) {
+      hint = " — the token looks invalid or expired. Sign out and generate a new one.";
+    } else if (putRes.status === 403) {
+      hint =
+        " — the token doesn't have write access. Check its Contents permission is " +
+        "set to Read and write.";
+    } else if (putRes.status === 409) {
+      hint = " — someone/something else changed the file at the same time. Try again.";
+    }
+    throw new Error(`${errBody.message || "request failed"} (PUT ${putRes.status})${hint}`);
   }
+}
+
+async function publishPost(postData, mode = "create") {
+  const { currentPosts, sha } = await fetchPostsFile();
+  const updated =
+    mode === "edit"
+      ? currentPosts.map((p) => (p.id === postData.id ? postData : p))
+      : [postData, ...currentPosts];
+  const message = mode === "edit" ? `Edit post: ${postData.title}` : `Add post: ${postData.title}`;
+  await putPostsFile(updated, sha, message);
+}
+
+async function deleteRemotePost(post) {
+  const { currentPosts, sha } = await fetchPostsFile();
+  const updated = currentPosts.filter((p) => p.id !== post.id);
+  await putPostsFile(updated, sha, `Delete post: ${post.title}`);
 }
 
 /* ---------------- init ---------------- */
